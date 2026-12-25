@@ -2,7 +2,7 @@
 
 **Date:** 25 December 2026
 **Scope:** Phase 1 (foundation), Phase 2 (station registry), Phase 3 (audio upload and remote-ready processing), Phase 4 (ASR adapter and worker pipeline).
-**Status:** Implemented and tested locally; **remote deployment and real-model end-to-end acceptance are pending credentials/infrastructure.**
+**Status:** Implemented, tested locally, **deployed live** on Render + Neon + Modal, and real-model remote acceptance passed. Remaining gaps are an immediate Flask→Modal trigger, browser E2E automation, retention cleanup and production model benchmarking. See [`live-deployment.md`](live-deployment.md).
 
 ## 1. What was implemented
 
@@ -65,7 +65,8 @@
 | Local API smoke: health, SPA, assets, login, me, overview, station detail | Passed |
 | Local cross-process E2E: upload WAV → job → worker (`fake`) → completed transcript → public broadcast | Passed |
 | Daytona sandbox start/exec/stop and model CPU tests | Passed; sandbox left stopped |
-| Render/Neon/Modal live deployment | **Not performed — credentials absent** |
+| Render/Neon/Modal live deployment | **Live** — https://tuniradio.onrender.com; Neon Postgres/Object Storage; Modal worker |
+| Real-model remote E2E (Whisper-small TN on Modal, transcript via Render) | **Passed** — job `44aeb8f7-3632-46c3-a4e4-8306219da616` |
 
 Backend test coverage currently includes: auth + CSRF, API token auth, station seed/search/RBAC/claims, upload validation, job create/idempotency/quota, cross-user access, cancel/retry, fake-ASR E2E, empty-state analytics.
 
@@ -81,9 +82,9 @@ Backend test coverage currently includes: auth + CSRF, API token auth, station s
 
 ## 4. Known issues / limitations
 
-1. **No live remote deployment** — Render, Neon and Modal credentials are not in the workspace. The Dockerfile, migration, seed, blueprint and S3 adapter are ready but not validated against live providers.
-2. **S3 adapter untested live** — needs a Neon Object Storage or R2 bucket and keys; presigned PUT/complete/download flow should be tested before relying on it.
-3. **No automatic remote worker trigger** — uploads create queued jobs, but someone/something must invoke `worker-once` (or a future Modal/Daytona job function). A scheduled sweeper is not implemented.
+1. **Immediate remote worker trigger not wired** — uploads create queued jobs; Modal `process_one` must currently be invoked manually (`python -m modal run backend/modal_worker.py::process_one`). The deployed Modal `sweep` runs hourly as a recovery path. A Flask→Modal authenticated trigger is the next improvement.
+2. **S3 adapter now tested live** — presigned PUT went directly to Neon Object Storage, the Modal worker downloaded it, and the application issued a working range-download URL.
+3. **Source fix for PyAV** — `faster-whisper 1.2.1` needs `av<19`; the worker image pins `av>=11,<19` after the first run exposed the upstream `metadata_errors` mismatch.
 4. **SQLite vs PostgreSQL semantics** — local tests use SQLite; row locking, timezone handling and full-text features differ on PostgreSQL. Run the test suite against PostgreSQL before production.
 5. **No browser automation E2E** — frontend typecheck/build and API smoke passed; microphone recording needs a manual browser check.
 6. **ASR quality unproven on real radio** — only a 15-second model-card sample was tested. Real failing radio clips and a labelled benchmark are needed.

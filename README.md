@@ -100,7 +100,7 @@ The intended free-tier topology from the Phase 0 report is:
 - **Neon Object Storage** (or approved R2 profile) — set `STORAGE_BACKEND=s3` and the S3 variables.
 - **Modal Starter / Daytona CPU sandbox** — run the worker with `ASR_PROVIDER=faster_whisper`.
 
-**Not yet deployed remotely in this workspace:** Render, Neon and Modal credentials are not present. The Docker image, Render blueprint, migrations and S3 adapter are implemented, but a live deployment and real-model end-to-end test on remote infrastructure remain pending.
+**Live deployment:** https://tuniradio.onrender.com (Render Free, Frankfurt) connected to Neon Postgres + Neon Object Storage and a Modal CPU worker. The real end-to-end acceptance path (upload → storage → job → Modal Whisper-small TN → transcript → public retrieval) passed. See [`docs/live-deployment.md`](docs/live-deployment.md) for resources, test IDs and remaining limitations (notably the hourly sweeper/manual worker trigger rather than an immediate Flask trigger).
 
 ## Key limitations at this stage
 
