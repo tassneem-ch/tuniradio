@@ -157,6 +157,11 @@ textarea { resize: vertical; }
 .coming-soon { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .coming-soon h3 { color: var(--navy); margin-bottom: 5px; }
 .coming-soon p { margin: 0; color: var(--muted); font-size: 0.82rem; }
+.rank-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; }
+.rank-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 0.85rem; border-bottom: 1px solid #edf2f3; padding-bottom: 6px; }
+.rank-list li span:last-child { color: var(--muted); white-space: nowrap; }
+.key-points { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.6; }
+.entity-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 
 .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 10px 14px; color: var(--muted); font-weight: 600; }

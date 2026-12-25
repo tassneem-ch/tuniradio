@@ -105,8 +105,21 @@ export default function DashboardPage() {
             </ul>
           )}
           <div className="coming-soon">
-            <h3>Topics and organisations</h3>
-            <p>{overview.phase_note}</p>
+            <h3>Most discussed topics</h3>
+            {overview.topics.length === 0 ? <p>No topic analysis yet. Process a broadcast to populate deterministic topic extraction.</p> : (
+              <ul className="rank-list">
+                {overview.topics.map((t) => (
+                  <li key={t.slug}><Link to={`/archive?topic=${t.slug}`}>{t.name}</Link><span>{t.count} broadcast{t.count === 1 ? '' : 's'}</span></li>
+                ))}
+              </ul>
+            )}
+            <h3 style={{ marginTop: 14 }}>Most mentioned organisations</h3>
+            {overview.organizations.length === 0 ? <p>No organisation mentions extracted yet.</p> : (
+              <ul className="rank-list">
+                {overview.organizations.map((o) => <li key={o.id}><span>{o.name}</span><span>{o.count} mention{o.count === 1 ? '' : 's'}</span></li>)}
+              </ul>
+            )}
+            <p className="fine-print">{overview.phase_note}</p>
           </div>
         </article>
       </section>

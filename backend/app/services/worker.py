@@ -9,6 +9,7 @@ from pathlib import Path
 from flask import current_app
 from sqlalchemy import or_, select
 
+from ..analysis import ANALYSIS_METHOD, analyze_broadcast
 from ..asr import ASRError, ASRUnavailable, AudioProcessingError, get_asr_adapter, prepare_audio_for_asr, probe_audio
 from ..errors import ValidationError
 from ..extensions import db
@@ -320,6 +321,24 @@ def process_claimed_job(job_id: str, worker_id: str) -> ProcessingJob:
                     timestamp_source="chunk",
                 )
             )
+        analysis_run = ModelRun(
+            job_id=job.id,
+            stage="analysis",
+            provider="deterministic",
+            model_name="tuniradio-deterministic",
+            model_version=ANALYSIS_METHOD,
+            config={"method": ANALYSIS_METHOD},
+            status="running",
+        )
+        db.session.add(analysis_run)
+        db.session.flush()
+        broadcast = db.session.get(ProcessingJob, job.id).broadcast
+        analyze_started = time.perf_counter()
+        analyze_broadcast(broadcast, transcript, analysis_run.id)
+        analysis_run.status = "completed"
+        analysis_run.finished_at = utcnow()
+        analysis_run.processing_ms = int((time.perf_counter() - analyze_started) * 1000)
+
         old_status = "analyzing"
         job.status = "completed"
         job.progress_pct = 100

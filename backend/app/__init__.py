@@ -59,10 +59,11 @@ def create_app(config_class=Config, overrides: dict | None = None) -> Flask:
     from .api.auth import bp as auth_bp
     from .api.broadcasts import bp as broadcasts_bp
     from .api.health import bp as health_bp
+    from .api.intelligence import bp as intelligence_bp
     from .api.jobs import bp as jobs_bp
     from .api.stations import bp as stations_bp
 
-    for bp in (health_bp, auth_bp, stations_bp, audio_bp, jobs_bp, broadcasts_bp, analytics_bp):
+    for bp in (health_bp, auth_bp, stations_bp, audio_bp, jobs_bp, broadcasts_bp, analytics_bp, intelligence_bp):
         app.register_blueprint(bp)
 
     register_error_handlers(app)

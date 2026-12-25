@@ -11,9 +11,16 @@ from ..extensions import db
 from ..models import (
     AudioFile,
     Broadcast,
+    BroadcastKeyword,
+    BroadcastLanguage,
+    BroadcastSummary,
+    BroadcastTopic,
+    Entity,
+    EntityMention,
     JobEvent,
     ProcessingJob,
     Station,
+    Topic,
     Transcript,
     TranscriptSegment,
     User,
@@ -32,6 +39,30 @@ def _as_utc(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+def trigger_worker(job_id: str) -> bool:
+    """Best-effort call to the authenticated Modal trigger; queued jobs are the fallback."""
+    url = current_app.config.get("MODAL_TRIGGER_URL") or ""
+    secret = current_app.config.get("MODAL_TRIGGER_SECRET") or ""
+    if not url or not secret:
+        return False
+    try:
+        import requests
+
+        response = requests.post(
+            url,
+            json={"job_id": job_id},
+            headers={"X-TuniRadio-Trigger": secret},
+            timeout=float(current_app.config.get("MODAL_TRIGGER_TIMEOUT_SECONDS", 3)),
+        )
+        if response.status_code >= 400:
+            current_app.logger.warning("Modal trigger returned %s for job %s", response.status_code, job_id)
+            return False
+        return True
+    except Exception as exc:  # trigger failure must never lose a committed job
+        current_app.logger.warning("Modal trigger failed for job %s: %s", job_id, exc)
+        return False
 
 
 def job_event(job: ProcessingJob, from_status: str | None, to_status: str, message: str | None = None, meta: dict | None = None) -> None:
@@ -159,6 +190,7 @@ def create_job(user: User, payload: JobCreateIn, idempotency_key: str | None = N
     job_event(job, None, "queued", "Job accepted for processing.")
     audit("job.create", "processing_job", job.id, {"audio_id": audio.id})
     db.session.commit()
+    trigger_worker(job.id)
     return job, True
 
 
@@ -242,6 +274,7 @@ def retry_job(job: ProcessingJob, user: User) -> ProcessingJob:
     job.completed_at = None
     job_event(job, old, "queued", "Retry requested.")
     db.session.commit()
+    trigger_worker(job.id)
     return job
 
 
@@ -251,6 +284,76 @@ def _broadcast_access_filter(user: User | None):
     if user is None:
         return Broadcast.visibility == "public"
     return or_(Broadcast.visibility == "public", Broadcast.created_by == user.id)
+
+
+def serialize_analysis(broadcast_id: str) -> dict:
+    topic_rows = list(
+        db.session.execute(
+            select(BroadcastTopic, Topic)
+            .join(Topic, BroadcastTopic.topic_id == Topic.id)
+            .where(BroadcastTopic.broadcast_id == broadcast_id)
+            .order_by(BroadcastTopic.score.desc(), Topic.name_en.asc())
+        )
+    )
+    keywords = list(
+        db.session.scalars(
+            select(BroadcastKeyword).where(BroadcastKeyword.broadcast_id == broadcast_id).order_by(BroadcastKeyword.score.desc()).limit(20)
+        )
+    )
+    summaries = list(db.session.scalars(select(BroadcastSummary).where(BroadcastSummary.broadcast_id == broadcast_id)))
+    languages = list(db.session.scalars(select(BroadcastLanguage).where(BroadcastLanguage.broadcast_id == broadcast_id).order_by(BroadcastLanguage.share.desc())))
+    mentions = list(
+        db.session.execute(
+            select(EntityMention, Entity)
+            .join(Entity, EntityMention.entity_id == Entity.id)
+            .where(EntityMention.broadcast_id == broadcast_id)
+            .order_by(Entity.canonical_name.asc())
+        )
+    )
+    entity_map: dict[str, dict] = {}
+    for mention, entity in mentions:
+        item = entity_map.setdefault(
+            entity.id,
+            {
+                "id": entity.id,
+                "canonical_name": entity.canonical_name,
+                "entity_type": entity.entity_type,
+                "verification_status": entity.verification_status,
+                "mention_count": 0,
+                "segments": [],
+            },
+        )
+        item["mention_count"] += 1
+        if mention.transcript_segment_id not in item["segments"]:
+            item["segments"].append(mention.transcript_segment_id)
+    return {
+        "topics": [
+            {
+                "id": topic.id,
+                "slug": topic.slug,
+                "name_en": topic.name_en,
+                "name_ar": topic.name_ar,
+                "name_fr": topic.name_fr,
+                "score": bt.score,
+                "method": bt.method,
+                "verification_status": bt.verification_status,
+            }
+            for bt, topic in topic_rows
+        ],
+        "keywords": [{"keyword": k.keyword, "score": k.score, "method": k.method} for k in keywords],
+        "summaries": [
+            {
+                "type": s.summary_type,
+                "content": s.content,
+                "method": s.method,
+                "is_ai_generated": s.is_ai_generated,
+                "verification_status": s.verification_status,
+            }
+            for s in sorted(summaries, key=lambda s: ["short", "detailed", "key_points"].index(s.summary_type) if s.summary_type in ["short", "detailed", "key_points"] else 99)
+        ],
+        "languages": [{"language_code": l.language_code, "share": l.share, "method": l.method} for l in languages],
+        "entities": list(entity_map.values()),
+    }
 
 
 def serialize_broadcast(broadcast: Broadcast, *, detail: bool = False) -> dict:
@@ -284,6 +387,7 @@ def serialize_broadcast(broadcast: Broadcast, *, detail: bool = False) -> dict:
         data["source_note"] = broadcast.source_note
         data["full_text"] = primary.full_text if primary else None
         data["segments"] = [serialize_segment(s) for s in primary.segments] if primary else []
+        data["analysis"] = serialize_analysis(broadcast.id)
     return data
 
 
@@ -321,7 +425,19 @@ def get_broadcast_for_user(broadcast_id: str, user: User | None) -> Broadcast:
     raise NotFoundError("Broadcast not found.")
 
 
-def list_broadcasts(*, user: User | None, q: str | None = None, station_id: str | None = None, limit: int = 50, offset: int = 0) -> tuple[list[Broadcast], int]:
+def list_broadcasts(
+    *,
+    user: User | None,
+    q: str | None = None,
+    station_id: str | None = None,
+    topic: str | None = None,
+    entity_id: str | None = None,
+    date_from=None,
+    date_to=None,
+    language: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[Broadcast], int]:
     limit = max(1, min(int(limit), 100))
     offset = max(0, int(offset))
     base = select(Broadcast)
@@ -332,6 +448,16 @@ def list_broadcasts(*, user: User | None, q: str | None = None, station_id: str 
         filters.append(access)
     if station_id:
         filters.append(Broadcast.station_id == station_id)
+    if topic:
+        filters.append(Broadcast.topics.any(BroadcastTopic.topic.has(Topic.slug == topic)))
+    if entity_id:
+        filters.append(Broadcast.mentions.any(EntityMention.entity_id == entity_id))
+    if language:
+        filters.append(Broadcast.languages.any(BroadcastLanguage.language_code == language))
+    if date_from is not None:
+        filters.append(Broadcast.broadcast_date >= date_from)
+    if date_to is not None:
+        filters.append(Broadcast.broadcast_date <= date_to)
     if q:
         pattern = f"%{q.strip()}%"
         filters.append(

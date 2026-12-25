@@ -264,6 +264,11 @@ class Broadcast(TimestampMixin, db.Model):
     audio_file = db.relationship("AudioFile")
     creator = db.relationship("User")
     transcripts = db.relationship("Transcript", back_populates="broadcast", cascade="all, delete-orphan")
+    topics = db.relationship("BroadcastTopic", back_populates="broadcast", cascade="all, delete-orphan")
+    keywords = db.relationship("BroadcastKeyword", back_populates="broadcast", cascade="all, delete-orphan")
+    summaries = db.relationship("BroadcastSummary", back_populates="broadcast", cascade="all, delete-orphan")
+    mentions = db.relationship("EntityMention", back_populates="broadcast", cascade="all, delete-orphan")
+    languages = db.relationship("BroadcastLanguage", back_populates="broadcast", cascade="all, delete-orphan")
 
 
 class ProcessingJob(TimestampMixin, db.Model):
@@ -393,3 +398,158 @@ class TranscriptSegment(db.Model):
     timestamp_source = db.Column(db.String(20), nullable=False, default="model")
 
     transcript = db.relationship("Transcript", back_populates="segments")
+    mentions = db.relationship("EntityMention", back_populates="segment", cascade="all, delete-orphan")
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: deterministic broadcast intelligence
+# ---------------------------------------------------------------------------
+
+
+class Topic(db.Model):
+    __tablename__ = "topics"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    parent_id = db.Column(db.String(36), db.ForeignKey("topics.id"))
+    slug = db.Column(db.String(120), nullable=False, unique=True, index=True)
+    name_en = db.Column(db.String(160), nullable=False)
+    name_ar = db.Column(db.String(160))
+    name_fr = db.Column(db.String(160))
+    description = db.Column(db.Text)
+    keywords = db.Column(db.JSON, nullable=False, default=list)
+    taxonomy_version = db.Column(db.String(20), nullable=False, default="1")
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class BroadcastTopic(db.Model):
+    __tablename__ = "broadcast_topics"
+    __table_args__ = (
+        db.UniqueConstraint("broadcast_id", "topic_id", "method", name="uq_broadcast_topic_method"),
+        db.Index("ix_broadcast_topics_topic_score", "topic_id", "score"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic_id = db.Column(db.String(36), db.ForeignKey("topics.id", ondelete="CASCADE"), nullable=False)
+    score = db.Column(db.Float, nullable=False, default=0.0)
+    method = db.Column(db.String(40), nullable=False, default="keyword-v1")
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    verification_status = db.Column(db.String(20), nullable=False, default="auto_extracted")
+    evidence_segment_ids = db.Column(db.JSON, nullable=False, default=list)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    broadcast = db.relationship("Broadcast", back_populates="topics")
+    topic = db.relationship("Topic")
+
+
+class BroadcastKeyword(db.Model):
+    __tablename__ = "broadcast_keywords"
+    __table_args__ = (
+        db.UniqueConstraint("broadcast_id", "normalized_keyword", "method", name="uq_broadcast_keyword_method"),
+        db.Index("ix_broadcast_keywords_keyword", "normalized_keyword"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False, index=True)
+    keyword = db.Column(db.String(160), nullable=False)
+    normalized_keyword = db.Column(db.String(160), nullable=False)
+    score = db.Column(db.Float, nullable=False, default=0.0)
+    method = db.Column(db.String(40), nullable=False, default="frequency-v1")
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    broadcast = db.relationship("Broadcast", back_populates="keywords")
+
+
+class BroadcastSummary(db.Model):
+    __tablename__ = "broadcast_summaries"
+    __table_args__ = (
+        db.UniqueConstraint("broadcast_id", "summary_type", "method", name="uq_broadcast_summary_method"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False, index=True)
+    summary_type = db.Column(db.String(20), nullable=False)  # short|detailed|key_points
+    language_code = db.Column(db.String(10))
+    content = db.Column(db.JSON, nullable=False, default=dict)
+    method = db.Column(db.String(40), nullable=False, default="extractive-v1")
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    is_ai_generated = db.Column(db.Boolean, nullable=False, default=False)
+    verification_status = db.Column(db.String(20), nullable=False, default="auto_extracted")
+    generated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    broadcast = db.relationship("Broadcast", back_populates="summaries")
+
+
+class BroadcastLanguage(db.Model):
+    __tablename__ = "broadcast_languages"
+    __table_args__ = (
+        db.UniqueConstraint("broadcast_id", "language_code", "method", name="uq_broadcast_language_method"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False, index=True)
+    language_code = db.Column(db.String(16), nullable=False)
+    share = db.Column(db.Float, nullable=False, default=0.0)
+    method = db.Column(db.String(40), nullable=False, default="script-estimate-v1")
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+
+    broadcast = db.relationship("Broadcast", back_populates="languages")
+
+
+class Entity(TimestampMixin, db.Model):
+    __tablename__ = "entities"
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    entity_type = db.Column(db.String(30), nullable=False, default="other", index=True)
+    canonical_name = db.Column(db.String(240), nullable=False, index=True)
+    name_ar = db.Column(db.String(240))
+    name_fr = db.Column(db.String(240))
+    country_code = db.Column(db.String(2), index=True)
+    website_url = db.Column(db.String(500))
+    description = db.Column(db.Text)
+    verification_status = db.Column(db.String(20), nullable=False, default="unverified")
+    merged_into_id = db.Column(db.String(36), db.ForeignKey("entities.id"))
+
+    aliases = db.relationship("EntityAlias", back_populates="entity", cascade="all, delete-orphan")
+    mentions = db.relationship("EntityMention", back_populates="entity")
+
+
+class EntityAlias(db.Model):
+    __tablename__ = "entity_aliases"
+    __table_args__ = (db.UniqueConstraint("entity_id", "alias", "language_code", name="uq_entity_alias"),)
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    entity_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="CASCADE"), nullable=False, index=True)
+    alias = db.Column(db.String(240), nullable=False, index=True)
+    language_code = db.Column(db.String(10), nullable=False, default="und")
+    alias_type = db.Column(db.String(20), nullable=False, default="alternate")
+    source_id = db.Column(db.String(36), db.ForeignKey("data_sources.id"))
+    entity = db.relationship("Entity", back_populates="aliases")
+
+
+class EntityMention(db.Model):
+    __tablename__ = "entity_mentions"
+    __table_args__ = (
+        db.Index("ix_entity_mentions_entity", "entity_id"),
+        db.Index("ix_entity_mentions_broadcast", "broadcast_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    entity_id = db.Column(db.String(36), db.ForeignKey("entities.id"), nullable=True)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False)
+    transcript_segment_id = db.Column(db.String(36), db.ForeignKey("transcript_segments.id", ondelete="CASCADE"), nullable=False)
+    surface_text = db.Column(db.String(240), nullable=False)
+    start_char = db.Column(db.Integer)
+    end_char = db.Column(db.Integer)
+    mention_type = db.Column(db.String(20), nullable=False, default="incidental")
+    extraction_method = db.Column(db.String(40), nullable=False, default="gazetteer-v1")
+    confidence = db.Column(db.Float)
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    verification_status = db.Column(db.String(20), nullable=False, default="auto_extracted")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    entity = db.relationship("Entity", back_populates="mentions")
+    broadcast = db.relationship("Broadcast", back_populates="mentions")
+    segment = db.relationship("TranscriptSegment", back_populates="mentions")

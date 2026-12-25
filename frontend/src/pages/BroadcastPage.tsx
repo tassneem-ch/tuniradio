@@ -62,8 +62,8 @@ export default function BroadcastPage() {
           )}
           {broadcast.source_note && <p className="fine-print">Source note: {broadcast.source_note}</p>}
           <div className="coming-soon">
-            <h3>Analysis</h3>
-            <p>Topics, named entities, keywords and summaries are added in Phase 5. This page currently shows only the transcript and recording metadata.</p>
+            <h3>Method note</h3>
+            <p>Topics, entities and summaries are deterministic auto-extractions from the transcript; they are not verified facts or generative-AI output. Check the transcript and original audio before quoting.</p>
           </div>
         </article>
 
@@ -96,6 +96,60 @@ export default function BroadcastPage() {
           <p className="fine-print">Transcripts are automatic and may contain errors, especially names, numbers and code-switched phrases. Keep the original audio for verification.</p>
         </article>
       </section>
+
+      {broadcast.analysis && (
+        <section className="panel stack">
+          <div className="panel-head">
+            <h2>Broadcast analysis</h2>
+            <span className="badge">auto-extracted</span>
+          </div>
+          <div>
+            <h3>Topics</h3>
+            <div className="chips">
+              {broadcast.analysis.topics.length === 0 ? <span className="muted">No topics detected.</span> : broadcast.analysis.topics.map((t) => (
+                <span key={t.id} className="chip">{t.name_en}{t.score > 0 ? ` · ${t.score}` : ''}</span>
+              ))}
+            </div>
+          </div>
+          {broadcast.analysis.summaries.map((summary) => (
+            <div key={summary.type}>
+              <h3>{summary.type === 'short' ? 'Short summary' : summary.type === 'detailed' ? 'Detailed summary' : 'Key points'} <span className="fine-print">· {summary.method} · extractive</span></h3>
+              {summary.content.text && <p>{summary.content.text}</p>}
+              {summary.content.points && (
+                <ul className="key-points">
+                  {summary.content.points.map((point, index) => <li key={index}>{point.text}</li>)}
+                </ul>
+              )}
+            </div>
+          ))}
+          <div>
+            <h3>Keywords</h3>
+            <div className="chips">
+              {broadcast.analysis.keywords.length === 0 ? <span className="muted">No keywords extracted.</span> : broadcast.analysis.keywords.map((k) => (
+                <span key={k.keyword} className="chip muted-chip">{k.keyword}</span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h3>Entities</h3>
+            {broadcast.analysis.entities.length === 0 ? <p className="muted">No gazetteer entities were mentioned in this transcript.</p> : (
+              <ul className="entity-list">
+                {broadcast.analysis.entities.map((entity) => (
+                  <li key={entity.id}><strong>{entity.canonical_name}</strong> <span className="fine-print">{entity.entity_type} · {entity.mention_count} mention{entity.mention_count === 1 ? '' : 's'} · {entity.verification_status}</span></li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3>Language mix <span className="fine-print">· script estimate</span></h3>
+            <div className="chips">
+              {broadcast.analysis.languages.map((l) => (
+                <span key={l.language_code} className="chip">{l.language_code} · {Math.round(l.share * 100)}%</span>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

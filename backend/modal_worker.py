@@ -24,8 +24,10 @@ os.environ.setdefault("ASR_COMPUTE_TYPE", "int8")
 os.environ.setdefault("ASR_CPU_THREADS", "4")
 
 import modal
+from fastapi import HTTPException, Request
 
 app = modal.App("tuniradio-worker")
+trigger_image = modal.Image.debian_slim(python_version="3.12").pip_install("fastapi[standard]")
 
 model_cache = modal.Volume.from_name("tuniradio-model-cache", create_if_missing=True)
 
@@ -83,6 +85,25 @@ def process_one():
         catalog = os.getenv("ASR_MODEL", "unknown")
         print({"worker": "modal", "asr_model": catalog, "result": result})
         return result
+
+
+@app.function(
+    image=trigger_image,
+    secrets=[modal.Secret.from_name("tuniradio-env")],
+    timeout=60,
+)
+@modal.fastapi_endpoint(method="POST")
+def trigger(request: Request):
+    """Authenticated webhook used by Flask to start one worker without waiting for the hourly sweep."""
+    import hmac
+    import os
+
+    expected = os.getenv("TRIGGER_SHARED_SECRET", "")
+    supplied = request.headers.get("x-tuniradio-trigger", "")
+    if not expected or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    process_one.spawn()
+    return {"accepted": True, "worker": "modal"}
 
 
 @app.function(

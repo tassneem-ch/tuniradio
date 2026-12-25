@@ -69,6 +69,34 @@ export interface Job {
   events?: JobEvent[];
 }
 
+export interface AnalysisTopic {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_ar: string | null;
+  name_fr: string | null;
+  score: number;
+  method: string;
+  verification_status: string;
+}
+
+export interface BroadcastAnalysis {
+  topics: AnalysisTopic[];
+  keywords: { keyword: string; score: number; method: string }[];
+  summaries: { type: string; content: { text?: string; points?: { text: string; start_ms: number; end_ms: number }[] }; method: string; is_ai_generated: boolean; verification_status: string }[];
+  languages: { language_code: string; share: number; method: string }[];
+  entities: { id: string; canonical_name: string; entity_type: string; verification_status: string; mention_count: number; segments: string[] }[];
+}
+
+export interface Topic {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_ar: string | null;
+  name_fr: string | null;
+  broadcast_count: number;
+}
+
 export interface Broadcast {
   id: string;
   station_id: string;
@@ -96,6 +124,7 @@ export interface Broadcast {
   source_note?: string | null;
   full_text?: string | null;
   segments?: TranscriptSegment[];
+  analysis?: BroadcastAnalysis;
 }
 
 export interface TranscriptSegment {
@@ -124,8 +153,8 @@ export interface Overview {
   };
   recent_jobs: Job[];
   recent_broadcasts: Broadcast[];
-  topics: unknown[];
-  organizations: unknown[];
+  topics: { slug: string; name: string; count: number }[];
+  organizations: { id: string; name: string; count: number }[];
   phase_note: string;
 }
 

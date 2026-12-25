@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from sqlalchemy import func, select
 
+from .analysis import TOPIC_TAXONOMY
 from .extensions import db
-from .models import DataSource, Region, Station, StationAlias, StationClaim, StationLanguage, StationRegion, utcnow
+from .models import DataSource, Entity, EntityAlias, Region, Station, StationAlias, StationClaim, StationLanguage, StationRegion, Topic, utcnow
 from .services.stations import slugify
 
 
@@ -137,13 +138,69 @@ def _add_station(row, source: DataSource, regions: dict[str, Region]):
         db.session.add(StationClaim(station_id=station.id, field_name="website_url", value=website, source_id=source.id, source_url=source.url, origin="verified", verification_status="verified", checked_at=now))
 
 
+def _ensure_topics() -> int:
+    for row in TOPIC_TAXONOMY:
+        topic = db.session.scalar(select(Topic).where(Topic.slug == row["slug"]))
+        if topic is None:
+            topic = Topic(
+                slug=row["slug"],
+                name_en=row["name_en"],
+                name_ar=row.get("name_ar"),
+                name_fr=row.get("name_fr"),
+                keywords=row.get("keywords", []),
+                taxonomy_version="1",
+                is_active=True,
+            )
+            db.session.add(topic)
+    db.session.flush()
+    return len(TOPIC_TAXONOMY)
+
+
+def _ensure_entities(sources: dict[str, DataSource]) -> int:
+    # A tiny, source-backed gazetteer. It is intentionally conservative: no
+    # people are invented, and transcripts can only link to entities listed here.
+    rows = [
+        ("HAICA", "organization", "https://haica.tn/", [
+            ("HAICA", "und"), ("Haute Autorité Indépendante de la Communication Audiovisuelle", "fr"),
+            ("الهيئة العليا المستقلة للاتصال السمعي والبصري", "ar"),
+        ], "haica_public"),
+        ("Office National de la Télédiffusion", "organization", "https://www.telediffusion.net.tn/", [
+            ("ONT", "und"), ("Office National de la Télédiffusion", "fr"),
+        ], "ont"),
+        ("Radio Tunisienne", "organization", "https://radiotunisienne.tn/", [
+            ("Radio Tunisienne", "fr"), ("Établissement de la Radio Tunisienne", "fr"),
+            ("ERT", "und"), ("الإذاعة التونسية", "ar"),
+        ], "ert"),
+    ]
+    for name, etype, website, aliases, source_key in rows:
+        entity = db.session.scalar(select(Entity).where(Entity.canonical_name == name))
+        if entity is None:
+            entity = Entity(
+                canonical_name=name,
+                entity_type=etype,
+                country_code="TN",
+                website_url=website,
+                verification_status="verified",
+            )
+            db.session.add(entity)
+            db.session.flush()
+        for alias, lang in aliases:
+            exists = db.session.scalar(select(EntityAlias).where(EntityAlias.entity_id == entity.id, EntityAlias.alias == alias, EntityAlias.language_code == lang))
+            if exists is None:
+                db.session.add(EntityAlias(entity_id=entity.id, alias=alias, language_code=lang, source_id=sources[source_key].id if source_key in sources else None))
+    db.session.flush()
+    return len(rows)
+
+
 def seed_all() -> dict:
     sources = _ensure_sources()
     regions = _ensure_regions()
+    topics = _ensure_topics()
+    entities = _ensure_entities(sources)
     existing = int(db.session.scalar(select(func.count(Station.id))) or 0)
     if existing:
         db.session.commit()
-        return {"created": False, "stations": existing, "sources": len(sources), "regions": len(regions)}
+        return {"created": False, "stations": existing, "sources": len(sources), "regions": len(regions), "topics": topics, "entities": entities}
     for row in PUBLIC:
         _add_station(row, sources[row[7]], regions)
     for row in PRIVATE:
@@ -152,4 +209,4 @@ def seed_all() -> dict:
         _add_station(row, sources[row[7]], regions)
     db.session.commit()
     total = int(db.session.scalar(select(func.count(Station.id))) or 0)
-    return {"created": True, "stations": total, "sources": len(sources), "regions": len(regions)}
+    return {"created": True, "stations": total, "sources": len(sources), "regions": len(regions), "topics": topics, "entities": entities}

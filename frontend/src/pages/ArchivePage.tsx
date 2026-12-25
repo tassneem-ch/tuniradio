@@ -1,28 +1,35 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { formatDuration } from '../api';
-import type { Broadcast } from '../types';
+import type { Broadcast, Topic } from '../types';
 
 export default function ArchivePage() {
+  const [searchParams] = useSearchParams();
   const [rows, setRows] = useState<Broadcast[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [q, setQ] = useState('');
+  const [topic, setTopic] = useState(searchParams.get('topic') || '');
   const [loading, setLoading] = useState(true);
 
-  async function load(query = q) {
+  async function load(query = q, topicSlug = topic) {
     setLoading(true);
     const params = new URLSearchParams();
     if (query) params.set('q', query);
+    if (topicSlug) params.set('topic', topicSlug);
     const response = await fetch(`/api/v1/broadcasts?${params.toString()}`, { credentials: 'include' });
     const payload = await response.json();
     if (response.ok) setRows(payload.data);
     setLoading(false);
   }
 
-  useEffect(() => { load(''); }, []);
+  useEffect(() => {
+    fetch('/api/v1/topics', { credentials: 'include' }).then((r) => r.json()).then((payload) => setTopics(payload.data || [])).catch(() => undefined);
+    load('', searchParams.get('topic') || '');
+  }, []);
 
   function search(event: FormEvent) {
     event.preventDefault();
-    load(q);
+    load(q, topic);
   }
 
   return (
@@ -36,6 +43,10 @@ export default function ArchivePage() {
       </header>
       <form className="filters" onSubmit={search}>
         <input placeholder="Search title, description or transcript…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search broadcasts" />
+        <select value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Filter by topic">
+          <option value="">All topics</option>
+          {topics.map((t) => <option key={t.slug} value={t.slug}>{t.name_en} ({t.broadcast_count})</option>)}
+        </select>
         <button className="button" type="submit">Search</button>
       </form>
       {loading ? <div className="loading">Loading broadcasts…</div> : rows.length === 0 ? (

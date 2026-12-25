@@ -186,3 +186,49 @@ def test_overview_has_no_fabricated_metrics(app, client):
     assert data["totals"]["stations"] >= 20
     assert data["totals"]["processed_broadcasts"] == 0
     assert data["topics"] == [] and data["organizations"] == []
+
+
+def test_phase5_deterministic_analysis_search_and_topics(app, client):
+    login(client)
+    station = station_id(client)
+    audio_id = upload_audio(client, station)
+    fake_text = (
+        "La startup et l'économie numérique avancent en Tunisie. "
+        "La HAICA et Radio Tunisienne discutent du projet startup et de l'économie numérique."
+    )
+    response = submit_job(client, audio_id, station, idem="analysis-job", visibility="public", options={"fake_text": fake_text})
+    assert response.status_code == 202
+    job = response.get_json()["data"]["job"]
+    with app.app_context():
+        result = run_worker_once("analysis-worker")
+        assert result["status"] == "completed"
+
+    detail = client.get(f"/api/v1/broadcasts/{job['broadcast_id']}").get_json()["data"]
+    analysis = detail["analysis"]
+    slugs = {t["slug"] for t in analysis["topics"]}
+    assert "economy-finance" in slugs
+    assert "business-entrepreneurship" in slugs
+    assert "technology-innovation" in slugs
+    assert all(t["verification_status"] == "auto_extracted" for t in analysis["topics"])
+    assert analysis["keywords"]
+    summary_types = {s["type"] for s in analysis["summaries"]}
+    assert {"short", "detailed", "key_points"} <= summary_types
+    assert all(s["is_ai_generated"] is False for s in analysis["summaries"])
+    entity_names = {e["canonical_name"] for e in analysis["entities"]}
+    assert {"HAICA", "Radio Tunisienne"} <= entity_names
+    assert analysis["languages"]
+
+    topics = client.get("/api/v1/topics").get_json()["data"]
+    economy = next(t for t in topics if t["slug"] == "economy-finance")
+    assert economy["broadcast_count"] == 1
+    entity_list = client.get("/api/v1/entities?q=HAICA").get_json()["data"]
+    assert len(entity_list) == 1 and entity_list[0]["mention_count"] == 1
+    by_topic = client.get("/api/v1/broadcasts?topic=economy-finance").get_json()["data"]
+    assert [b["id"] for b in by_topic] == [job["broadcast_id"]]
+    by_entity = client.get(f"/api/v1/broadcasts?entity_id={entity_list[0]['id']}").get_json()["data"]
+    assert [b["id"] for b in by_entity] == [job["broadcast_id"]]
+
+    overview = client.get("/api/v1/analytics/overview").get_json()["data"]
+    assert overview["totals"]["processed_broadcasts"] == 1
+    assert any(t["slug"] == "economy-finance" for t in overview["topics"])
+    assert any(o["name"] == "HAICA" for o in overview["organizations"])

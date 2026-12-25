@@ -101,6 +101,9 @@ class Config:
     ASR_LANGUAGE = os.getenv("ASR_LANGUAGE", "ar")
     WORKER_LEASE_SECONDS = int(os.getenv("WORKER_LEASE_SECONDS", "600"))
     WORKER_MAX_ATTEMPTS = int(os.getenv("WORKER_MAX_ATTEMPTS", "3"))
+    MODAL_TRIGGER_URL = os.getenv("MODAL_TRIGGER_URL", "")
+    MODAL_TRIGGER_SECRET = os.getenv("MODAL_TRIGGER_SECRET") or os.getenv("TRIGGER_SHARED_SECRET", "")
+    MODAL_TRIGGER_TIMEOUT_SECONDS = float(os.getenv("MODAL_TRIGGER_TIMEOUT_SECONDS", "3"))
 
     # Logging
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")

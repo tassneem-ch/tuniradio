@@ -104,7 +104,7 @@ def upload_audio(client, station, data=None, filename="clip.wav", content_type="
     return payload["audio"]["id"]
 
 
-def submit_job(client, audio_id, station, *, idem=None, visibility="private"):
+def submit_job(client, audio_id, station, *, idem=None, visibility="private", options=None):
     headers = {}
     if idem:
         headers["Idempotency-Key"] = idem
@@ -116,6 +116,7 @@ def submit_job(client, audio_id, station, *, idem=None, visibility="private"):
             "title": "Test bulletin",
             "description": "Test broadcast generated for automated verification.",
             "visibility": visibility,
+            "options": options or {},
         },
         headers=headers,
     )

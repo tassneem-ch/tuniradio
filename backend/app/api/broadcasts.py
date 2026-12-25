@@ -1,10 +1,23 @@
 from __future__ import annotations
 
+from datetime import date
+
 from flask import Blueprint, g, request
 
+from ..errors import ValidationError
 from ..security import current_user_or_none
 from ..services import jobs as job_service
 from . import ok, page_meta
+
+
+def _date_arg(name: str):
+    value = request.args.get(name)
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValidationError(f"{name} must be YYYY-MM-DD.") from exc
 
 
 bp = Blueprint("broadcasts", __name__, url_prefix="/api/v1")
@@ -15,9 +28,25 @@ def list_broadcasts():
     user = current_user_or_none()
     q = request.args.get("q")
     station_id = request.args.get("station_id")
+    topic = request.args.get("topic")
+    entity_id = request.args.get("entity_id")
+    language = request.args.get("language")
+    date_from = _date_arg("date_from")
+    date_to = _date_arg("date_to")
     limit = min(max(request.args.get("limit", default=50, type=int), 1), 100)
     offset = max(request.args.get("offset", default=0, type=int), 0)
-    rows, total = job_service.list_broadcasts(user=user, q=q, station_id=station_id, limit=limit, offset=offset)
+    rows, total = job_service.list_broadcasts(
+        user=user,
+        q=q,
+        station_id=station_id,
+        topic=topic,
+        entity_id=entity_id,
+        date_from=date_from,
+        date_to=date_to,
+        language=language,
+        limit=limit,
+        offset=offset,
+    )
     return ok([job_service.serialize_broadcast(b) for b in rows], meta=page_meta(total, limit, offset))
 
 
