@@ -3,10 +3,29 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BACKEND_DIR.parent
 APP_DIR = Path(__file__).resolve().parent
+
+# Load the repo-root env files before Config reads os.getenv(). Existing
+# environment variables always win, then .env.local, then .env, so production
+# (where Render injects env vars and no env file is copied into the image)
+# is unaffected. Missing files are ignored by load_dotenv.
+for _env_file in (ROOT_DIR / ".env.local", ROOT_DIR / ".env"):
+    load_dotenv(_env_file, override=False)
+
+# Neon and other managed providers emit plain "postgresql://" URLs, which make
+# SQLAlchemy import psycopg2. This project ships psycopg 3 only, so pin the
+# driver explicitly instead of relying on the default.
+for _url_var in ("DATABASE_URL", "DATABASE_URL_UNPOOLED"):
+    _url = os.environ.get(_url_var, "")
+    if _url.startswith("postgres://"):
+        os.environ[_url_var] = "postgresql+psycopg://" + _url[len("postgres://"):]
+    elif _url.startswith("postgresql://"):
+        os.environ[_url_var] = "postgresql+psycopg://" + _url[len("postgresql://"):]
 
 
 def _bool(name: str, default: bool = False) -> bool:
@@ -31,16 +50,19 @@ class Config:
     FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", str(APP_DIR / "static")))
     STATIC_ASSETS_DIR = FRONTEND_DIST / "assets"
 
-    # Storage
-    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local")  # local | s3
+    # Storage: prefer explicit S3_* names, then Neon's AWS_* names. If Neon
+    # object-storage credentials are present locally, use them by default.
+    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND") or (
+        "s3" if os.getenv("AWS_ENDPOINT_URL_S3") else "local"
+    )
     LOCAL_STORAGE_DIR = Path(
         os.getenv("LOCAL_STORAGE_DIR", str(BACKEND_DIR / "var" / "storage"))
     )
     STORAGE_BUCKET = os.getenv("STORAGE_BUCKET", "tuniradio-audio")
-    S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")
-    S3_REGION = os.getenv("S3_REGION", "us-east-1")
-    S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID")
-    S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY")
+    S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL") or os.getenv("AWS_ENDPOINT_URL_S3")
+    S3_REGION = os.getenv("S3_REGION") or os.getenv("AWS_REGION") or "us-east-1"
+    S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY_ID")
+    S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_ACCESS_KEY")
     S3_FORCE_PATH_STYLE = _bool("S3_FORCE_PATH_STYLE", True)
     UPLOAD_TOKEN_MAX_AGE = int(os.getenv("UPLOAD_TOKEN_MAX_AGE", "900"))
     DOWNLOAD_TOKEN_MAX_AGE = int(os.getenv("DOWNLOAD_TOKEN_MAX_AGE", "300"))

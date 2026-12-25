@@ -17,4 +17,4 @@ COPY backend/ ./backend/
 COPY --from=frontend-build /app/backend/app/static ./backend/app/static
 WORKDIR /app/backend
 EXPOSE 8000
-CMD ["sh", "-c", "flask --app wsgi db upgrade && gunicorn --workers 1 --bind 0.0.0.0:${PORT:-8000} --timeout 120 --access-logfile - wsgi:app"]
+CMD ["sh", "-c", "flask --app wsgi db upgrade && flask --app wsgi seed && gunicorn --workers 1 --bind 0.0.0.0:${PORT:-8000} --timeout 120 --access-logfile - wsgi:app"]
