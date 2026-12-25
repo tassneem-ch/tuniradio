@@ -1,0 +1,28 @@
+# Local environment
+.venv/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime data and generated assets
+backend/var/
+backend/tuniradio.db
+backend/instance/
+backend/app/static/
+frontend/node_modules/
+frontend/dist/
+.demo_job_id
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

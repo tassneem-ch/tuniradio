@@ -1,0 +1,11 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+frontend/node_modules
+backend/var
+backend/tuniradio.db
+backend/.pytest_cache
+.pytest_cache
+.env
+docs
