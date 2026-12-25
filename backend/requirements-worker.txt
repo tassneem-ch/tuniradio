@@ -1,3 +1,5 @@
 -r requirements.txt
 faster-whisper==1.2.1
+# PyAV 19 removed av.open(metadata_errors=...), which faster-whisper 1.2.1 still passes.
+av>=11,<19
 huggingface-hub>=0.27

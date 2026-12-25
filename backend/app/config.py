@@ -41,7 +41,13 @@ class Config:
         "DATABASE_URL", f"sqlite:///{(BACKEND_DIR / 'tuniradio.db').as_posix()}"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        # Neon's proxy drops libpq's plaintext SSLRequest preamble on some
+        # networks, so handshake over TLS directly. Requires libpq >= 17
+        # (psycopg[binary] >= 3.3) and PostgreSQL >= 17 on the server.
+        "connect_args": {"sslnegotiation": "direct"},
+    }
 
     JSON_SORT_KEYS = False
     PROPAGATE_EXCEPTIONS = False

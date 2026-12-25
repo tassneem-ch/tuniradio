@@ -21,6 +21,12 @@ def create_app(config_class=Config, overrides: dict | None = None) -> Flask:
     app.config.from_object(config_class)
     if overrides:
         app.config.update(overrides)
+    # sslnegotiation is a PostgreSQL-only connect arg; SQLite (used by the
+    # test suite) rejects unknown kwargs, so drop it for non-Postgres URLs.
+    if not str(app.config["SQLALCHEMY_DATABASE_URI"]).startswith(("postgres://", "postgresql://", "postgresql+")):
+        engine_options = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+        engine_options.pop("connect_args", None)
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
     app.config["MAX_CONTENT_LENGTH"] = int(app.config["MAX_AUDIO_BYTES"]) + 1024 * 1024
     app.config["FRONTEND_DIST"] = Path(app.config["FRONTEND_DIST"])
     app.config["STATIC_ASSETS_DIR"] = app.config["FRONTEND_DIST"] / "assets"

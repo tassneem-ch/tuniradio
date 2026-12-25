@@ -28,3 +28,8 @@ frontend/dist/
 Thumbs.db
 .neon
 node_modules/
+
+.admin-credentials.txt
+.admin-insert.sql
+.remote_demo.json
+modal_*.log
