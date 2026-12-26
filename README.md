@@ -1,6 +1,6 @@
 # TuniRadio
 
-TuniRadio is a Tunisian radio intelligence and collaboration platform. The repository currently contains the Phase 1-5 foundation:
+TuniRadio is a Tunisian radio intelligence and collaboration platform. The repository currently contains the Phase 1-6 foundation:
 
 - Flask backend with application factory, blueprints, auth, RBAC, API tokens, CSRF protection and structured errors.
 - PostgreSQL/SQLAlchemy schema and Alembic migrations; SQLite is the local-development fallback.
@@ -8,10 +8,11 @@ TuniRadio is a Tunisian radio intelligence and collaboration platform. The repos
 - Audio upload tickets, local/S3-compatible storage adapters, browser recorder, durable processing jobs and quotas.
 - Worker pipeline with ASR adapter interface (`fake` for tests, `faster_whisper` for real CPU transcription on Modal).
 - Phase 5 deterministic broadcast intelligence: taxonomy topics, keywords, extractive summaries, script-based language distribution and gazetteer entity mentions, all labeled `auto_extracted` with method versions. No paid LLM API is used.
-- React + TypeScript dashboard: login, dashboard analytics, station directory, upload/recorder, jobs, archive with transcript/topic/entity filters, broadcast analysis and transcript viewer.
+- Phase 6 evidence-backed ecosystem: entity profiles with topics, gazetteer mentions, deterministic co-mention hints and curated relationships; verified experts only from interview participation or registered public sources; rule-based collaboration recommendations with score breakdowns, evidence and review workflow kept separate from admin-created collaboration records; list-based graph API and UI. No audience statistics, invented people or paid LLM APIs are used.
+- React + TypeScript dashboard: login, dashboard analytics, station directory, upload/recorder, jobs, archive with transcript/topic/entity filters, broadcast analysis and transcript viewer, recommendation review, collaboration records, experts, entity profiles, participant/expertise/relationship curation and network view.
 - Dockerfile (multi-stage React build + Flask/Gunicorn) and Render blueprint for deployment.
 
-The Phase 0 research and architecture report is in [`docs/phase-0-report.md`](docs/phase-0-report.md). Implementation status is in [`docs/phase-1-4-progress.md`](docs/phase-1-4-progress.md) and [`docs/phase-5-progress.md`](docs/phase-5-progress.md); live deployment details are in [`docs/live-deployment.md`](docs/live-deployment.md).
+The Phase 0 research and architecture report is in [`docs/phase-0-report.md`](docs/phase-0-report.md). Implementation status is in [`docs/phase-1-4-progress.md`](docs/phase-1-4-progress.md), [`docs/phase-5-progress.md`](docs/phase-5-progress.md) and [`docs/phase-6-progress.md`](docs/phase-6-progress.md); live deployment details are in [`docs/live-deployment.md`](docs/live-deployment.md).
 
 ## Quick start (local development)
 
@@ -74,7 +75,7 @@ npm run typecheck
 npm run build
 ```
 
-Current result: **10 backend tests pass**; frontend typecheck and production build pass. The tests cover auth/CSRF, API tokens, station RBAC and claims, upload validation, idempotency, daily quota, cross-user access, cancel/retry, the full fake-ASR job -> transcript -> public broadcast flow, and Phase 5 deterministic analysis (topics, keywords, summaries, language mix, entities, archive filters, re-analysis and overview counts).
+Current result: **14 backend tests pass**; frontend typecheck and production build pass. The tests cover auth/CSRF, API tokens, station RBAC and claims, upload validation, idempotency, daily quota, cross-user access, cancel/retry, the full fake-ASR job -> transcript -> public broadcast flow, Phase 5 deterministic analysis (topics, keywords, summaries, language mix, entities, archive filters, re-analysis and overview counts), and Phase 6 ecosystem features (rule-based recommendation scoring/evidence/disclaimers, review transitions and role enforcement, separation from collaborations, expert evidence rules, admin-only collaboration writes, curated relationships, private evidence visibility filtering and graph data).
 
 ## Configuration
 
@@ -104,10 +105,27 @@ The live free-tier topology is:
 
 The live acceptance path (upload -> storage -> job -> automatic Modal transcription -> transcript -> deterministic Phase 5 analysis -> public retrieval) passed. See [`docs/live-deployment.md`](docs/live-deployment.md) for resources, IDs, trigger/CORS fixes and limitations.
 
+## Phase 6 ecosystem routes
+
+| Method + path | Access | Purpose |
+|---|---|---|
+| `GET /api/v1/recommendations`, `GET /api/v1/recommendations/<id>` | Visibility-filtered read | Rule-based suggestions with score breakdown, evidence and disclaimer |
+| `POST /api/v1/recommendations/generate` | Researcher/admin | Deterministically refresh suggestions; human-reviewed decisions are preserved |
+| `PATCH /api/v1/recommendations/<id>` (alias `POST .../review`) | Researcher/admin | Update review status and note only; never creates a collaboration |
+| `GET /api/v1/collaborations`, `GET /api/v1/collaborations/<id>` | Public read | Recorded confirmed collaborations |
+| `POST /api/v1/collaborations`, `PATCH /api/v1/collaborations/<id>` | Admin only | Create/update curated records; verified records require source or evidence URL |
+| `GET /api/v1/experts` | Visibility-filtered read | People with verified, evidence-backed expertise only |
+| `POST /api/v1/broadcasts/<id>/participants` | Researcher/admin | Record an actual participant with segment or source evidence |
+| `POST /api/v1/entities/<id>/expertise` | Researcher/admin | Record expertise backed by an interview segment or registered source |
+| `GET/POST /api/v1/entities/<id>/relationships` | Public read; researcher/admin write | Evidence-backed curated entity relationships |
+| `GET /api/v1/graph` | Visibility-filtered read | Nodes and typed edges from accessible records (no audience statistics) |
+
 ## Key limitations at this stage
 
 - Phase 5 analysis is deterministic and conservative: taxonomy keyword topics/keywords, script-share language mix, gazetteer-only entities (3 seeded organizations) and extractive summaries. It is labeled `auto_extracted`, not verified fact, and does not use paid LLM APIs.
 - Entity extraction covers only seeded gazetteer aliases; no open-domain NER model is used. The 15-second live sample does not mention seeded entities, so live entity mention counts are currently zero (verified in unit tests).
+- Phase 6 is a minimal slice of the Phase 0 report: it reuses the single `Entity` supertype instead of the proposed `people`/`organizations`/`locations` subtype tables, uses deterministic co-mention hints (`co-mention-v1`) in addition to curated evidence-backed relationships, and provides a list-based graph view rather than a graph database or canvas visualisation. No people or experts are seeded; the experts directory stays empty until real evidence is curated.
+- Recommendations are deterministic rules over public broadcast evidence (mentions, shared topics, verified expertise), not machine learning and not audience measurement. No audience, reach or rating statistics are collected or displayed.
 - Archive search uses SQL `ILIKE` over title, description, transcript text and segments; ranked PostgreSQL full-text search is not implemented yet.
 - The default development `ASR_PROVIDER=unavailable` refuses to invent a transcript. Use `fake` only for pipeline tests.
 - ASR quality is unproven on diverse real Tunisian radio; only a 15-second model-card sample has been tested live.

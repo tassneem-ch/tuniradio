@@ -7,6 +7,7 @@ from ..errors import NotFoundError
 from ..extensions import db
 from ..models import Broadcast, BroadcastTopic, Entity, EntityAlias, EntityMention, Station, Topic
 from ..security import current_user_or_none
+from ..services.collaboration import entity_profile_fields
 from ..services.jobs import _broadcast_access_filter, serialize_broadcast, serialize_job  # noqa: F401
 from . import ok, page_meta
 
@@ -162,5 +163,6 @@ def get_entity(entity_id: str):
                 }
                 for m, b in mentions
             ],
+            **entity_profile_fields(entity, user),
         }
     )

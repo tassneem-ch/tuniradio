@@ -192,3 +192,88 @@ class TokenCreateIn(BaseModel):
 class CancelIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str | None = Field(default=None, max_length=300)
+
+
+class RecommendationReviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["suggested", "reviewed", "accepted", "dismissed"]
+    review_note: str | None = Field(default=None, max_length=1000)
+
+
+class CollaborationCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    collaboration_type: Literal[
+        "station_org", "station_station", "expert_station", "brand_station", "programme", "other"
+    ] = "programme"
+    station_id: str
+    partner_station_id: str | None = None
+    partner_entity_id: str | None = None
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=4000)
+    status: Literal["proposed", "active", "completed", "cancelled"] = "proposed"
+    started_at: date | None = None
+    ended_at: date | None = None
+    source_id: str | None = None
+    evidence_url: str | None = None
+    verification_status: Literal[
+        "unverified", "source_reported", "verified", "disputed", "rejected"
+    ] = "unverified"
+
+    @field_validator("evidence_url")
+    @classmethod
+    def evidence_url_ok(cls, v):
+        return _clean_url(v)
+
+
+class CollaborationUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=4000)
+    status: Literal["proposed", "active", "completed", "cancelled"] | None = None
+    started_at: date | None = None
+    ended_at: date | None = None
+    source_id: str | None = None
+    evidence_url: str | None = None
+    verification_status: Literal[
+        "unverified", "source_reported", "verified", "disputed", "rejected"
+    ] | None = None
+
+    @field_validator("evidence_url")
+    @classmethod
+    def evidence_url_ok(cls, v):
+        return _clean_url(v)
+
+
+class ParticipantCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    person_id: str
+    role: Literal["host", "presenter", "guest", "interviewee", "expert", "other"]
+    evidence_segment_id: str | None = None
+    source_id: str | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+
+
+class ExpertiseCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic_slug: str | None = Field(default=None, max_length=120)
+    keyword: str | None = Field(default=None, max_length=160)
+    source_id: str | None = None
+    broadcast_id: str | None = None
+    evidence_segment_id: str | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+
+
+class RelationshipCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_entity_id: str
+    relationship_type: str = Field(pattern=r"^[a-z][a-z0-9_]{1,59}$")
+    description: str | None = Field(default=None, max_length=1000)
+    evidence_broadcast_id: str | None = None
+    evidence_segment_id: str | None = None
+    source_id: str | None = None
+    valid_from: date | None = None
+    valid_to: date | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    verification_status: Literal[
+        "unverified", "source_reported", "verified", "disputed", "rejected"
+    ] = "unverified"

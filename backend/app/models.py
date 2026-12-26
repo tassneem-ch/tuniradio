@@ -269,6 +269,7 @@ class Broadcast(TimestampMixin, db.Model):
     summaries = db.relationship("BroadcastSummary", back_populates="broadcast", cascade="all, delete-orphan")
     mentions = db.relationship("EntityMention", back_populates="broadcast", cascade="all, delete-orphan")
     languages = db.relationship("BroadcastLanguage", back_populates="broadcast", cascade="all, delete-orphan")
+    participants = db.relationship("BroadcastParticipant", back_populates="broadcast", cascade="all, delete-orphan")
 
 
 class ProcessingJob(TimestampMixin, db.Model):
@@ -553,3 +554,223 @@ class EntityMention(db.Model):
     entity = db.relationship("Entity", back_populates="mentions")
     broadcast = db.relationship("Broadcast", back_populates="mentions")
     segment = db.relationship("TranscriptSegment", back_populates="mentions")
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: evidence-backed ecosystem, experts and collaboration
+# ---------------------------------------------------------------------------
+
+
+class BroadcastParticipant(db.Model):
+    """A person who actually took part in a broadcast (not an incidental mention)."""
+
+    __tablename__ = "broadcast_participants"
+    __table_args__ = (
+        db.UniqueConstraint("broadcast_id", "person_id", "role", name="uq_broadcast_participant_role"),
+        db.CheckConstraint(
+            "evidence_segment_id IS NOT NULL OR source_id IS NOT NULL",
+            name="ck_participant_has_evidence",
+        ),
+        db.Index("ix_broadcast_participants_person", "person_id"),
+        db.Index("ix_broadcast_participants_broadcast", "broadcast_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"), nullable=False)
+    person_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    role = db.Column(db.String(20), nullable=False)  # host|presenter|guest|interviewee|expert|other
+    evidence_segment_id = db.Column(db.String(36), db.ForeignKey("transcript_segments.id", ondelete="CASCADE"))
+    source_id = db.Column(db.String(36), db.ForeignKey("data_sources.id"))
+    verification_status = db.Column(db.String(20), nullable=False, default="unverified")
+    confidence = db.Column(db.Float)
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    broadcast = db.relationship("Broadcast", back_populates="participants")
+    person = db.relationship("Entity")
+    segment = db.relationship("TranscriptSegment")
+    source = db.relationship("DataSource")
+
+
+class PersonExpertise(db.Model):
+    """Verified, evidence-backed expertise. Never inferred from a single mention."""
+
+    __tablename__ = "person_expertise"
+    __table_args__ = (
+        db.CheckConstraint(
+            "topic_id IS NOT NULL OR (keyword IS NOT NULL AND keyword <> '')",
+            name="ck_expertise_has_topic_or_keyword",
+        ),
+        db.CheckConstraint(
+            "evidence_segment_id IS NOT NULL OR source_id IS NOT NULL",
+            name="ck_expertise_has_evidence",
+        ),
+        db.Index("ix_person_expertise_person", "person_id"),
+        db.Index("ix_person_expertise_topic", "topic_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    person_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    topic_id = db.Column(db.String(36), db.ForeignKey("topics.id"))
+    keyword = db.Column(db.String(160))
+    evidence_segment_id = db.Column(db.String(36), db.ForeignKey("transcript_segments.id", ondelete="CASCADE"))
+    source_id = db.Column(db.String(36), db.ForeignKey("data_sources.id"))
+    verification_status = db.Column(db.String(20), nullable=False, default="verified")
+    confidence = db.Column(db.Float)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    person = db.relationship("Entity")
+    topic = db.relationship("Topic")
+    segment = db.relationship("TranscriptSegment")
+    source = db.relationship("DataSource")
+
+
+class EntityRelationship(db.Model):
+    """Evidence-backed edge between two entities; never inferred from a bare mention."""
+
+    __tablename__ = "entity_relationships"
+    __table_args__ = (
+        db.CheckConstraint("source_entity_id <> target_entity_id", name="ck_relationship_distinct_entities"),
+        db.CheckConstraint(
+            "evidence_broadcast_id IS NOT NULL OR evidence_segment_id IS NOT NULL OR source_id IS NOT NULL",
+            name="ck_relationship_has_evidence",
+        ),
+        db.Index("ix_entity_relationships_source", "source_entity_id"),
+        db.Index("ix_entity_relationships_target", "target_entity_id"),
+        db.Index("ix_entity_relationships_type", "relationship_type"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    source_entity_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    target_entity_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    relationship_type = db.Column(db.String(60), nullable=False)
+    evidence_broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"))
+    evidence_segment_id = db.Column(db.String(36), db.ForeignKey("transcript_segments.id", ondelete="CASCADE"))
+    source_id = db.Column(db.String(36), db.ForeignKey("data_sources.id"))
+    description = db.Column(db.Text)
+    valid_from = db.Column(db.Date)
+    valid_to = db.Column(db.Date)
+    confidence = db.Column(db.Float)
+    verification_status = db.Column(db.String(20), nullable=False, default="unverified")
+    method = db.Column(db.String(40), nullable=False, default="manual-v1")
+    model_run_id = db.Column(db.String(36), db.ForeignKey("model_runs.id"))
+    created_by = db.Column(db.String(36), db.ForeignKey("users.id"))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    source_entity = db.relationship("Entity", foreign_keys=[source_entity_id])
+    target_entity = db.relationship("Entity", foreign_keys=[target_entity_id])
+    evidence_broadcast = db.relationship("Broadcast")
+    evidence_segment = db.relationship("TranscriptSegment")
+    source = db.relationship("DataSource")
+    creator = db.relationship("User")
+
+
+class CollaborationRecommendation(TimestampMixin, db.Model):
+    """Rule-based suggestions; never confirmed partnerships."""
+
+    __tablename__ = "collaboration_recommendations"
+    __table_args__ = (
+        db.CheckConstraint(
+            "(recommendation_type = 'station_org' AND source_station_id IS NOT NULL AND target_station_id IS NULL AND target_entity_id IS NOT NULL) OR "
+            "(recommendation_type = 'station_station' AND source_station_id IS NOT NULL AND target_station_id IS NOT NULL AND target_entity_id IS NULL) OR "
+            "(recommendation_type IN ('expert_station', 'brand_station') AND source_station_id IS NULL AND target_station_id IS NOT NULL AND target_entity_id IS NOT NULL)",
+            name="ck_recommendation_target_shape",
+        ),
+        db.Index("ix_recommendations_status_type", "status", "recommendation_type"),
+        db.Index("ix_recommendations_source_station", "source_station_id"),
+        db.Index("ix_recommendations_target_station", "target_station_id"),
+        db.Index("ix_recommendations_target_entity", "target_entity_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    recommendation_type = db.Column(db.String(30), nullable=False)  # station_org|station_station|expert_station|brand_station
+    source_station_id = db.Column(db.String(36), db.ForeignKey("stations.id"))
+    target_station_id = db.Column(db.String(36), db.ForeignKey("stations.id"))
+    target_entity_id = db.Column(db.String(36), db.ForeignKey("entities.id"))
+    title = db.Column(db.String(300), nullable=False)
+    score = db.Column(db.Float, nullable=False, default=0.0)
+    score_breakdown = db.Column(db.JSON, nullable=False, default=dict)
+    rationale = db.Column(db.Text, nullable=False, default="")
+    algorithm_version = db.Column(db.String(40), nullable=False, default="collaboration-rules-v1")
+    status = db.Column(db.String(20), nullable=False, default="suggested", index=True)
+    generated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    expires_at = db.Column(db.DateTime(timezone=True))
+    reviewed_by = db.Column(db.String(36), db.ForeignKey("users.id"))
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    review_note = db.Column(db.Text)
+
+    source_station = db.relationship("Station", foreign_keys=[source_station_id])
+    target_station = db.relationship("Station", foreign_keys=[target_station_id])
+    target_entity = db.relationship("Entity")
+    reviewer = db.relationship("User")
+    evidence = db.relationship(
+        "RecommendationEvidence",
+        back_populates="recommendation",
+        cascade="all, delete-orphan",
+        order_by="RecommendationEvidence.created_at",
+    )
+
+
+class RecommendationEvidence(db.Model):
+    __tablename__ = "recommendation_evidence"
+    __table_args__ = (
+        db.CheckConstraint(
+            "broadcast_id IS NOT NULL OR transcript_segment_id IS NOT NULL OR entity_id IS NOT NULL",
+            name="ck_recommendation_evidence_ref",
+        ),
+        db.Index("ix_recommendation_evidence_recommendation", "recommendation_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    recommendation_id = db.Column(
+        db.String(36), db.ForeignKey("collaboration_recommendations.id", ondelete="CASCADE"), nullable=False
+    )
+    broadcast_id = db.Column(db.String(36), db.ForeignKey("broadcasts.id", ondelete="CASCADE"))
+    transcript_segment_id = db.Column(db.String(36), db.ForeignKey("transcript_segments.id", ondelete="CASCADE"))
+    entity_id = db.Column(db.String(36), db.ForeignKey("entities.id", ondelete="SET NULL"))
+    evidence_type = db.Column(db.String(40), nullable=False)
+    weight = db.Column(db.Float, nullable=False, default=1.0)
+    note = db.Column(db.String(600))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+    recommendation = db.relationship("CollaborationRecommendation", back_populates="evidence")
+    broadcast = db.relationship("Broadcast")
+    segment = db.relationship("TranscriptSegment")
+    entity = db.relationship("Entity")
+
+
+class Collaboration(TimestampMixin, db.Model):
+    """A manually recorded, confirmed or proposed collaboration (distinct from recommendations)."""
+
+    __tablename__ = "collaborations"
+    __table_args__ = (
+        db.CheckConstraint(
+            "(partner_station_id IS NOT NULL AND partner_entity_id IS NULL) OR "
+            "(partner_station_id IS NULL AND partner_entity_id IS NOT NULL)",
+            name="ck_collaboration_one_partner",
+        ),
+        db.Index("ix_collaborations_station_status", "station_id", "status"),
+        db.Index("ix_collaborations_partner_station", "partner_station_id"),
+        db.Index("ix_collaborations_partner_entity", "partner_entity_id"),
+    )
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    collaboration_type = db.Column(db.String(30), nullable=False, default="programme")
+    station_id = db.Column(db.String(36), db.ForeignKey("stations.id"), nullable=False)
+    partner_station_id = db.Column(db.String(36), db.ForeignKey("stations.id"))
+    partner_entity_id = db.Column(db.String(36), db.ForeignKey("entities.id"))
+    title = db.Column(db.String(300), nullable=False)
+    description = db.Column(db.Text)
+    status = db.Column(db.String(20), nullable=False, default="proposed", index=True)
+    started_at = db.Column(db.Date)
+    ended_at = db.Column(db.Date)
+    source_id = db.Column(db.String(36), db.ForeignKey("data_sources.id"))
+    evidence_url = db.Column(db.String(500))
+    verification_status = db.Column(db.String(20), nullable=False, default="unverified")
+    created_by = db.Column(db.String(36), db.ForeignKey("users.id"), nullable=False)
+
+    station = db.relationship("Station", foreign_keys=[station_id])
+    partner_station = db.relationship("Station", foreign_keys=[partner_station_id])
+    partner_entity = db.relationship("Entity")
+    source = db.relationship("DataSource")
+    creator = db.relationship("User")

@@ -4,9 +4,15 @@ import { api, ApiError } from './api';
 import type { LoginResponse, User } from './types';
 import ArchivePage from './pages/ArchivePage';
 import BroadcastPage from './pages/BroadcastPage';
+import CollaborationsPage from './pages/CollaborationsPage';
 import DashboardPage from './pages/DashboardPage';
+import EntitiesPage from './pages/EntitiesPage';
+import EntityPage from './pages/EntityPage';
+import ExpertsPage from './pages/ExpertsPage';
+import GraphPage from './pages/GraphPage';
 import JobsPage from './pages/JobsPage';
 import LoginPage from './pages/LoginPage';
+import RecommendationsPage from './pages/RecommendationsPage';
 import StationsPage from './pages/StationsPage';
 import SubmitPage from './pages/SubmitPage';
 
@@ -16,6 +22,11 @@ const NAV = [
   { to: '/submit', label: 'Submit audio' },
   { to: '/jobs', label: 'Jobs' },
   { to: '/archive', label: 'Archive' },
+  { to: '/recommendations', label: 'Recommendations' },
+  { to: '/collaborations', label: 'Collaborations' },
+  { to: '/experts', label: 'Experts' },
+  { to: '/entities', label: 'Entities' },
+  { to: '/graph', label: 'Network' },
 ];
 
 function Shell({ user, onLogout, children }: { user: User; onLogout: () => void; children: React.ReactNode }) {
@@ -85,7 +96,13 @@ export default function App() {
         <Route path="/submit" element={<SubmitPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/archive" element={<ArchivePage />} />
-        <Route path="/broadcasts/:id" element={<BroadcastPage />} />
+        <Route path="/broadcasts/:id" element={<BroadcastPage user={user} />} />
+        <Route path="/recommendations" element={<RecommendationsPage user={user} />} />
+        <Route path="/collaborations" element={<CollaborationsPage user={user} />} />
+        <Route path="/experts" element={<ExpertsPage />} />
+        <Route path="/entities" element={<EntitiesPage />} />
+        <Route path="/entities/:id" element={<EntityPage user={user} />} />
+        <Route path="/graph" element={<GraphPage user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

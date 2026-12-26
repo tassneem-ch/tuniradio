@@ -221,3 +221,44 @@ audio { width: 100%; }
   .metric-grid { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; }
 }
+
+/* Phase 6 - ecosystem and collaboration */
+.alert.note { background: #f3f8fa; color: #294452; border: 1px solid #cfe2e8; }
+.alert.success { background: #eaf7f2; color: #0b5f4d; border: 1px solid #b9e2d2; }
+.card-list { display: grid; gap: 16px; }
+.rec-card h2 { font-size: 1.08rem; color: var(--navy); margin-top: 6px; }
+.rec-card h3 { font-size: 0.95rem; color: var(--navy); margin-bottom: 4px; }
+.rec-card h4 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+.entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.score-pill { display: grid; justify-items: center; gap: 2px; border: 1px solid #cfe2e8; background: #f5fbfa; border-radius: 12px; padding: 8px 14px; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+.score-pill strong { color: var(--teal); font-size: 1.25rem; letter-spacing: -0.02em; }
+.relationship-line { font-weight: 600; color: #294452; margin: 0; }
+.arrow { color: var(--teal); padding: 0 4px; }
+.breakdown-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 8px 0; }
+.facts.compact div { grid-template-columns: 100px minmax(0, 1fr); font-size: 0.8rem; }
+details summary { cursor: pointer; font-weight: 600; font-size: 0.86rem; color: #294452; padding: 4px 0; }
+.evidence-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
+.evidence-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; border-bottom: 1px solid #edf2f3; padding-bottom: 8px; font-size: 0.84rem; }
+.evidence-note { color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+.rec-meta { display: flex; flex-wrap: wrap; gap: 14px; }
+.review-box { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.admin-row { border-top: 1px solid var(--line); padding-top: 12px; align-items: end; }
+.inline-label { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); min-width: 150px; }
+.badge.status-suggested, .status-recommendation-suggested { background: #eef1f4; color: #526774; }
+.badge.status-reviewed, .status-recommendation-reviewed { background: #e4f1fb; color: #1d5d88; }
+.badge.status-accepted, .status-recommendation-accepted { background: #dff3ee; color: #0b5f58; }
+.badge.status-dismissed, .status-recommendation-dismissed { background: #f1e9f7; color: #663b88; }
+.badge.status-collab-proposed { background: #eef1f4; color: #526774; }
+.badge.status-collab-active { background: #dff3ee; color: #0b5f58; }
+.badge.status-collab-completed { background: #e4f1fb; color: #1d5d88; }
+.badge.status-collab-cancelled { background: #f1e9f7; color: #663b88; }
+.badge.status-source { background: #e8eef8; color: #294c86; }
+.badge.verification-verified { background: #dff3ee; color: #0b5f58; }
+.badge.verification-source_reported { background: #e4f1fb; color: #1d5d88; }
+.badge.verification-unverified { background: #eef1f4; color: #526774; }
+.badge.verification-disputed { background: #f6eedc; color: #81570e; }
+.badge.verification-rejected { background: var(--red-soft); color: var(--red); }
+@media (max-width: 760px) {
+  .breakdown-grid { grid-template-columns: 1fr; }
+  .score-pill { justify-items: start; }
+}

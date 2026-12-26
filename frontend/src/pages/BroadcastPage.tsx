@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError, formatBytes, formatDuration, formatTime } from '../api';
-import type { Broadcast } from '../types';
+import type { Broadcast, EntitySummary, Source, User } from '../types';
 
-export default function BroadcastPage() {
+const PARTICIPANT_ROLES = ['host', 'presenter', 'guest', 'interviewee', 'expert', 'other'];
+
+export default function BroadcastPage({ user }: { user: User }) {
   const { id } = useParams();
+  const canCurate = user.role === 'admin' || user.role === 'researcher';
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [people, setPeople] = useState<EntitySummary[]>([]);
+  const [sources, setSources] = useState<Source[]>([]);
+  const [personId, setPersonId] = useState('');
+  const [participantRole, setParticipantRole] = useState('guest');
+  const [evidenceKind, setEvidenceKind] = useState<'segment' | 'source'>('segment');
+  const [participantSegmentId, setParticipantSegmentId] = useState('');
+  const [participantSourceId, setParticipantSourceId] = useState('');
+  const [participantBusy, setParticipantBusy] = useState(false);
+  const [participantInfo, setParticipantInfo] = useState<string | null>(null);
+  const [participantError, setParticipantError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -28,6 +41,41 @@ export default function BroadcastPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Unable to load broadcast.'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    if (!canCurate) return;
+    api<EntitySummary[]>('/api/v1/entities?type=person&limit=100').then(setPeople).catch(() => undefined);
+    api<Source[]>('/api/v1/sources').then(setSources).catch(() => undefined);
+  }, [canCurate]);
+
+  async function addParticipant(event: FormEvent) {
+    event.preventDefault();
+    if (!id) return;
+    setParticipantBusy(true);
+    setParticipantError(null);
+    setParticipantInfo(null);
+    try {
+      if (!personId) throw new ApiError('Choose a person entity.');
+      const payload: Record<string, unknown> = { person_id: personId, role: participantRole };
+      if (evidenceKind === 'segment') {
+        if (!participantSegmentId) throw new ApiError('Choose a supporting transcript segment.');
+        payload.evidence_segment_id = participantSegmentId;
+      } else {
+        if (!participantSourceId) throw new ApiError('Choose a registered source for the evidence.');
+        payload.source_id = participantSourceId;
+      }
+      await api(`/api/v1/broadcasts/${id}/participants`, { method: 'POST', body: JSON.stringify(payload) });
+      setBroadcast(await api<Broadcast>(`/api/v1/broadcasts/${id}`));
+      setParticipantInfo('Participant recorded with evidence. Guests, interviewees and experts can now have verified expertise curated from this interview.');
+      setPersonId('');
+      setParticipantSegmentId('');
+      setParticipantSourceId('');
+    } catch (err) {
+      setParticipantError(err instanceof ApiError ? err.message : 'Unable to record participant.');
+    } finally {
+      setParticipantBusy(false);
+    }
+  }
 
   if (loading) return <div className="loading">Loading broadcast…</div>;
   if (error) return <div className="alert error">{error}</div>;
@@ -158,6 +206,70 @@ export default function BroadcastPage() {
               ))}
             </div>
           </div>
+        </section>
+      )}
+
+      {canCurate && (
+        <section className="panel stack">
+          <div className="panel-head">
+            <h2>Participants and interview evidence</h2>
+            <span className="badge">researcher / admin</span>
+          </div>
+          <p className="fine-print">
+            A participant is a person who actually took part in this broadcast, backed by a transcript segment or source. Incidental mentions cannot be
+            recorded as participants. Only guests, interviewees or experts qualify as interview evidence for expertise.
+          </p>
+          {participantError && <div className="alert error">{participantError}</div>}
+          {participantInfo && <div className="alert success">{participantInfo}</div>}
+          {people.length === 0 ? (
+            <div className="empty">No person entities exist yet. Curated person entities are required before recording participants.</div>
+          ) : (
+            <form className="stack" onSubmit={addParticipant}>
+              <div className="form-row">
+                <label>Person
+                  <select value={personId} onChange={(e) => setPersonId(e.target.value)} required>
+                    <option value="">Select person...</option>
+                    {people.map((person) => <option key={person.id} value={person.id}>{person.canonical_name}</option>)}
+                  </select>
+                </label>
+                <label>Role in broadcast
+                  <select value={participantRole} onChange={(e) => setParticipantRole(e.target.value)}>
+                    {PARTICIPANT_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="form-row">
+                <label>Evidence kind
+                  <select value={evidenceKind} onChange={(e) => setEvidenceKind(e.target.value as 'segment' | 'source')}>
+                    <option value="segment">Transcript segment</option>
+                    <option value="source">Registered source</option>
+                  </select>
+                </label>
+                {evidenceKind === 'segment' ? (
+                  <label>Supporting segment
+                    <select value={participantSegmentId} onChange={(e) => setParticipantSegmentId(e.target.value)} disabled={segments.length === 0}>
+                      <option value="">{segments.length ? 'Select segment...' : 'No transcript segments available'}</option>
+                      {segments.map((segment) => (
+                        <option key={segment.id} value={segment.id}>[{formatTime(segment.start_ms)}] {segment.text.slice(0, 70)}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label>Registered source
+                    <select value={participantSourceId} onChange={(e) => setParticipantSourceId(e.target.value)}>
+                      <option value="">Select source...</option>
+                      {sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <div>
+                <button className="button primary" type="submit" disabled={participantBusy}>
+                  {participantBusy ? 'Saving...' : 'Record participant'}
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       )}
     </div>
