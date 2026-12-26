@@ -227,6 +227,18 @@ def test_phase5_deterministic_analysis_search_and_topics(app, client):
     assert [b["id"] for b in by_topic] == [job["broadcast_id"]]
     by_entity = client.get(f"/api/v1/broadcasts?entity_id={entity_list[0]['id']}").get_json()["data"]
     assert [b["id"] for b in by_entity] == [job["broadcast_id"]]
+    assert all(t["evidence_segment_ids"] for t in analysis["topics"] if t["slug"] != "other")
+    assert all(e["segments"] for e in analysis["entities"])
+
+    # Re-analysis replaces previous deterministic rows instead of duplicating them.
+    rerun = client.post(f"/api/v1/broadcasts/{job['broadcast_id']}/reanalyze")
+    assert rerun.status_code == 200, rerun.get_json()
+    rerun_data = rerun.get_json()["data"]
+    assert len(rerun_data["topics"]) == len(analysis["topics"])
+    assert len(rerun_data["keywords"]) == len(analysis["keywords"])
+    assert len(rerun_data["entities"]) == len(analysis["entities"])
+    entity_list_after = client.get("/api/v1/entities?q=HAICA").get_json()["data"]
+    assert entity_list_after[0]["mention_count"] == 1
 
     overview = client.get("/api/v1/analytics/overview").get_json()["data"]
     assert overview["totals"]["processed_broadcasts"] == 1

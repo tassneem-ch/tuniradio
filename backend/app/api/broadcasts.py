@@ -4,8 +4,11 @@ from datetime import date
 
 from flask import Blueprint, g, request
 
-from ..errors import ValidationError
-from ..security import current_user_or_none
+from ..analysis import ANALYSIS_METHOD, analyze_broadcast
+from ..errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from ..extensions import db
+from ..models import ModelRun, utcnow
+from ..security import audit, current_user_or_none
 from ..services import jobs as job_service
 from . import ok, page_meta
 
@@ -79,3 +82,32 @@ def get_transcript(broadcast_id: str):
             "segments": [job_service.serialize_segment(s) for s in transcript.segments],
         }
     )
+
+
+@bp.post("/broadcasts/<broadcast_id>/reanalyze")
+def reanalyze_broadcast(broadcast_id: str):
+    """Re-run deterministic analysis on the existing primary transcript (no ASR call)."""
+    user = current_user_or_none()
+    broadcast = job_service.get_broadcast_for_user(broadcast_id, user)
+    if user is None or (broadcast.created_by != user.id and not user.has_role("admin", "researcher")):
+        raise ForbiddenError("Only the broadcast owner, a researcher or an administrator can re-run analysis.")
+    transcript = job_service.get_transcript(broadcast)
+    if transcript is None:
+        raise ConflictError("Broadcast has no transcript to analyze.")
+    run = ModelRun(
+        job_id=None,
+        stage="analysis",
+        provider="deterministic",
+        model_name="tuniradio-deterministic",
+        model_version=ANALYSIS_METHOD,
+        config={"method": ANALYSIS_METHOD, "broadcast_id": broadcast.id},
+        status="running",
+    )
+    db.session.add(run)
+    db.session.flush()
+    analyze_broadcast(broadcast, transcript, run.id)
+    run.status = "completed"
+    run.finished_at = utcnow()
+    audit("broadcast.reanalyze", "broadcast", broadcast.id, {"model_run_id": run.id})
+    db.session.commit()
+    return ok(job_service.serialize_analysis(broadcast.id))

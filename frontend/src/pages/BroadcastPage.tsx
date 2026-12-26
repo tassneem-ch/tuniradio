@@ -76,7 +76,7 @@ export default function BroadcastPage() {
           ) : (
             <ol className="transcript-list">
               {segments.map((segment) => (
-                <li key={segment.id}>
+                <li key={segment.id} id={`segment-${segment.id}`}>
                   <button
                     type="button"
                     className="timestamp"
@@ -107,7 +107,12 @@ export default function BroadcastPage() {
             <h3>Topics</h3>
             <div className="chips">
               {broadcast.analysis.topics.length === 0 ? <span className="muted">No topics detected.</span> : broadcast.analysis.topics.map((t) => (
-                <span key={t.id} className="chip">{t.name_en}{t.score > 0 ? ` · ${t.score}` : ''}</span>
+                <span key={t.id} className="chip">
+                  {t.name_en}{t.score > 0 ? ` · ${t.score}` : ''}
+                  {(t.evidence_segment_ids || []).slice(0, 3).map((sid, index) => (
+                    <a key={sid} href={`#segment-${sid}`} className="evidence-link" title="Jump to supporting transcript segment">{index + 1}</a>
+                  ))}
+                </span>
               ))}
             </div>
           </div>
@@ -135,7 +140,12 @@ export default function BroadcastPage() {
             {broadcast.analysis.entities.length === 0 ? <p className="muted">No gazetteer entities were mentioned in this transcript.</p> : (
               <ul className="entity-list">
                 {broadcast.analysis.entities.map((entity) => (
-                  <li key={entity.id}><strong>{entity.canonical_name}</strong> <span className="fine-print">{entity.entity_type} · {entity.mention_count} mention{entity.mention_count === 1 ? '' : 's'} · {entity.verification_status}</span></li>
+                  <li key={entity.id}>
+                    <strong>{entity.canonical_name}</strong> <span className="fine-print">{entity.entity_type} · {entity.mention_count} mention{entity.mention_count === 1 ? '' : 's'} · {entity.verification_status}</span>
+                    {entity.segments.slice(0, 5).map((sid, index) => (
+                      <a key={sid} href={`#segment-${sid}`} className="evidence-link" title="Jump to supporting transcript segment">{index + 1}</a>
+                    ))}
+                  </li>
                 ))}
               </ul>
             )}

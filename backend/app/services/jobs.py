@@ -337,6 +337,7 @@ def serialize_analysis(broadcast_id: str) -> dict:
                 "score": bt.score,
                 "method": bt.method,
                 "verification_status": bt.verification_status,
+                "evidence_segment_ids": bt.evidence_segment_ids or [],
             }
             for bt, topic in topic_rows
         ],

@@ -78,6 +78,7 @@ export interface AnalysisTopic {
   score: number;
   method: string;
   verification_status: string;
+  evidence_segment_ids?: string[];
 }
 
 export interface BroadcastAnalysis {

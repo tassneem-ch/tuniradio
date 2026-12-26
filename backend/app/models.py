@@ -331,7 +331,7 @@ class ModelRun(db.Model):
     __table_args__ = (db.Index("ix_model_runs_job", "job_id"),)
 
     id = db.Column(db.String(36), primary_key=True, default=new_id)
-    job_id = db.Column(db.String(36), db.ForeignKey("processing_jobs.id", ondelete="CASCADE"), nullable=False)
+    job_id = db.Column(db.String(36), db.ForeignKey("processing_jobs.id", ondelete="CASCADE"), nullable=True)
     stage = db.Column(db.String(30), nullable=False, default="asr")
     provider = db.Column(db.String(60), nullable=False)
     model_name = db.Column(db.String(200), nullable=False)

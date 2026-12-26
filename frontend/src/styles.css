@@ -162,6 +162,7 @@ textarea { resize: vertical; }
 .rank-list li span:last-child { color: var(--muted); white-space: nowrap; }
 .key-points { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.6; }
 .entity-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.evidence-link { margin-left: 6px; font-size: 0.72rem; color: var(--accent, #0e7490); text-decoration: underline; }
 
 .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 10px 14px; color: var(--muted); font-weight: 600; }

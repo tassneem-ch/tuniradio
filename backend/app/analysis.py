@@ -35,7 +35,7 @@ TOPIC_TAXONOMY = [
     },
     {
         "slug": "business-entrepreneurship", "name_en": "Business and entrepreneurship", "name_ar": "الأعمال وريادة الأعمال", "name_fr": "Entreprise et entrepreneuriat",
-        "keywords": ["startup", "start-up", "entrepreneur", "entreprise", "business", "incubateur", "incubator", "projet", "projet", "شركة", "مقاولة", "ريادة", "مشروع", "مؤسسة", "استثمار", "صغار"],
+        "keywords": ["startup", "start-up", "entrepreneur", "entreprise", "business", "incubateur", "incubator", "projet", "شركة", "مقاولة", "ريادة", "مشروع", "مؤسسة", "استثمار", "صغار"],
     },
     {
         "slug": "technology-innovation", "name_en": "Technology and innovation", "name_ar": "التكنولوجيا والابتكار", "name_fr": "Technologie et innovation",
@@ -97,6 +97,9 @@ def normalize_text(text: str) -> str:
 
 def _strip_accents(text: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+
+
+STOPWORDS_NORMALIZED = {normalize_text(_strip_accents(word)) for word in STOPWORDS}
 
 
 def topic_hits(normalized_text: str, keyword: str) -> int:
@@ -170,7 +173,7 @@ def analyze_broadcast(broadcast: Broadcast, transcript: Transcript, model_run_id
     # Keywords
     token_counts = Counter()
     for token in WORD_RE.findall(norm_full):
-        if len(token) < 3 or token.isdigit() or token in STOPWORDS:
+        if len(token) < 3 or token.isdigit() or token in STOPWORDS_NORMALIZED:
             continue
         token_counts[token] += 1
     # Prefer words appearing at least twice, then fall back to any long tokens.
