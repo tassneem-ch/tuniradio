@@ -77,7 +77,7 @@
 
 ### Live
 
-- Render deploy `dep-dcnunrflk1mc73d9m0p0` (commit `b6057b2`) is live; `/healthz` and `/readyz` return healthy/ready with database connectivity.
+- Render deploy `dep-dcnuptrtqb8s73e78hog` (commit `f852960`, including the entity archive filter and docs) is live; `/healthz` and `/readyz` return healthy/ready with database connectivity. The trigger/worker fixes were verified on deploy `dep-dcnunrflk1mc73d9m0p0` (commit `b6057b2`).
 - Live seed/migration verified: 11 topics, 3 entities.
 - Re-analysis of the pre-Phase-5 acceptance broadcast `322952b9-b1ba-4b23-af2b-a99b10e4d558` succeeded: topic `business-entrepreneurship` (score 3.0) with one evidence segment, 8 keywords, 3 extractive summaries, language shares `ar` 0.7921 / `und-Latn` 0.2079, 0 gazetteer entity mentions.
 - Automatic trigger end-to-end check:
