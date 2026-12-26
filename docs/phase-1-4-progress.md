@@ -2,7 +2,7 @@
 
 **Date:** 25 December 2026
 **Scope:** Phase 1 (foundation), Phase 2 (station registry), Phase 3 (audio upload and remote-ready processing), Phase 4 (ASR adapter and worker pipeline).
-**Status:** Implemented, tested locally, **deployed live** on Render + Neon + Modal, and real-model remote acceptance passed. Remaining gaps are an immediate Flask→Modal trigger, browser E2E automation, retention cleanup and production model benchmarking. See [`live-deployment.md`](live-deployment.md).
+**Status:** Phase 1-4 were implemented and deployed live; the trigger gap noted below was resolved on 26 December 2026 together with Phase 5. See [`phase-5-progress.md`](phase-5-progress.md) and [`live-deployment.md`](live-deployment.md) for current status.
 
 ## 1. What was implemented
 

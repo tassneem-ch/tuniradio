@@ -98,6 +98,18 @@ export interface Topic {
   broadcast_count: number;
 }
 
+export interface EntitySummary {
+  id: string;
+  canonical_name: string;
+  entity_type: string;
+  name_ar: string | null;
+  name_fr: string | null;
+  website_url: string | null;
+  description: string | null;
+  verification_status: string;
+  mention_count: number;
+}
+
 export interface Broadcast {
   id: string;
   station_id: string;
