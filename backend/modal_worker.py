@@ -24,7 +24,6 @@ os.environ.setdefault("ASR_COMPUTE_TYPE", "int8")
 os.environ.setdefault("ASR_CPU_THREADS", "4")
 
 import modal
-from fastapi import HTTPException, Request
 
 app = modal.App("tuniradio-worker")
 trigger_image = modal.Image.debian_slim(python_version="3.12").pip_install("fastapi[standard]")
@@ -54,7 +53,12 @@ worker_image = (
         "av>=11,<19",
         "huggingface-hub>=0.27",
     )
-    .add_local_dir("backend", remote_path="/app/backend", copy=True)
+    .add_local_dir(
+        "backend",
+        remote_path="/app/backend",
+        copy=True,
+        ignore=["**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**"],
+    )
     .env(
         {
             "HF_HOME": "/cache/huggingface",
@@ -92,18 +96,29 @@ def process_one():
     secrets=[modal.Secret.from_name("tuniradio-env")],
     timeout=60,
 )
-@modal.fastapi_endpoint(method="POST")
-def trigger(request: Request):
-    """Authenticated webhook used by Flask to start one worker without waiting for the hourly sweep."""
+@modal.asgi_app()
+def trigger():
+    """Authenticated webhook used by Flask to start one worker without waiting for the hourly sweep.
+
+    A tiny raw Starlette app is used instead of FastAPI parameter validation so the
+    shared-secret header check works consistently across Modal/FastAPI versions.
+    """
     import hmac
     import os
 
-    expected = os.getenv("TRIGGER_SHARED_SECRET", "")
-    supplied = request.headers.get("x-tuniradio-trigger", "")
-    if not expected or not hmac.compare_digest(supplied, expected):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    process_one.spawn()
-    return {"accepted": True, "worker": "modal"}
+    from starlette.applications import Starlette
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    async def handle(request):
+        expected = os.getenv("TRIGGER_SHARED_SECRET", "")
+        supplied = request.headers.get("x-tuniradio-trigger", "")
+        if not expected or not hmac.compare_digest(supplied, expected):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        process_one.spawn()
+        return JSONResponse({"accepted": True, "worker": "modal"})
+
+    return Starlette(routes=[Route("/", handle, methods=["POST"])])
 
 
 @app.function(
