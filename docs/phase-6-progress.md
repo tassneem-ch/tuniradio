@@ -2,7 +2,7 @@
 
 **Date:** 26 December 2026
 **Scope:** Phase 6 ecosystem layer — entity profiles, relationship extraction/curation, expert discovery rules, rule-based weighted collaboration matching with evidence and explanations, review workflow, separate confirmed collaboration records, and graph data/API/view.
-**Status:** Implemented and tested locally (14 backend tests), migrations verified on SQLite, frontend production build passes. Render + Neon live deployment verification is tracked below. No paid LLM APIs, fabricated people, audience statistics or paid fallbacks are used.
+**Status:** Implemented, tested locally (14 backend tests), deployed live on Render + Neon, and verified against the live API. No paid LLM APIs, fabricated people, audience statistics or paid fallbacks are used.
 
 ## 1. What was implemented
 
@@ -79,9 +79,15 @@ Phase 6 test coverage (`backend/tests/test_phase6.py`):
 3. Collaborations separate and evidence-backed: regular user/researcher 403 on create; admin validation of partner shape, type/entity type, blank title, self-partner, dates, verified-without-evidence; create/update/public list/detail/filter; no recommendation row created by collaboration or vice versa.
 4. Curated relationships, entity profile enrichment, visibility and graph: relationship requires evidence, distinct entities, duplicate 409, role enforcement; researcher can read private-evidence relationships, anonymous cannot; entity profile shows topics, co-mentions, expertise/rule, relationships, collaborations, recommendations; graph includes typed nodes/edges (`topic_coverage`, `entity_mention`, `entity_relationship`, `recommendation`, `collaboration`), methods/statuses and filters private evidence for anonymous callers.
 
-## 3. Live verification
+## 3. Live verification (26 December 2026)
 
-_Pending deployment._ After pushing and Render redeploys with migration `3a7c9e1b5d2f`, verify: migration applied and seed still 11 topics + 3 organizations + 0 people; `/api/v1/experts` honest empty state; admin generate creates rule-based recommendations from existing live public broadcasts with breakdown/evidence/disclaimer; regular user cannot review/create collaborations; accepting a recommendation creates no collaboration; `/api/v1/graph` and entity detail return live data with no audience statistics; SPA serves the new routes.
+- **Deploy:** Render deploy `dep-dcnv6akipgvc73dqen40` (commit `9e7f6f1`) is live; `/healthz` returned 200 `ok` and `/readyz` returned 200 `ready`.
+- **Migration and seed (Neon project `cool-sky-56775750`, branch `br-divine-resonance-bh6y2etp`):** `alembic_version = 3a7c9e1b5d2f`; seed remains 11 topics, 3 gazetteer organizations, 0 person entities. All five new tables exist and were empty before verification.
+- **Public/read endpoints (anonymous):** `GET /api/v1/recommendations` returned 200 with `[]` and a disclaimer; `GET /api/v1/experts` returned 200 with `[]` and `evidence_rule`; `GET /api/v1/collaborations` returned 200 with `[]`; `GET /api/v1/graph` returned `graph-v1` with 2 nodes and 1 `topic_coverage` edge derived from live public broadcasts; HAICA entity profile returned `co_mention_method: co-mention-v1`, empty expertise/relationships/collaborations/recommendations and the expertise rule. No audience-statistics fields were returned.
+- **Role enforcement:** anonymous `POST /api/v1/recommendations/generate` and `POST /api/v1/collaborations` returned 401.
+- **Admin checks:** admin login succeeded; `POST /api/v1/recommendations/generate` returned 200 with `algorithm_version: collaboration-rules-v1`, `scope: public_broadcasts_only`, `generated: 0` and a disclaimer. The zero count is the honest deterministic result for current live evidence: all 3 live public broadcasts belong to the same station (`radio-nationale`), only 1 topic link exists, there are 0 live gazetteer entity mentions, 0 curated people/experts and 0 collaborations/relationships, so no live threshold (mentions ≥ 3, shared coverage ≥ 4, expert/station ≥ 6) is met. Nothing was fabricated to force a suggestion. Admin `POST /api/v1/collaborations` and `POST /api/v1/entities/<id>/relationships` with empty/invalid payloads returned 422 `validation_error`, confirming routes and validation are wired without creating records.
+- **SPA:** served index and JS bundle contained the new Phase 6 screens (`Collaboration recommendations`, `Confirmed collaborations`, `Experts directory`, `Entity profiles`, `Relationship graph data`).
+- Review transitions, evidence-backed recommendations/experts and collaboration creation were verified end-to-end in the local test suite with controlled transcripts and curated entities; live data is currently below recommendation thresholds and remains honestly empty.
 
 ## 4. Known limitations
 
